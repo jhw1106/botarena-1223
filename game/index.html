@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena — replayable sealed-bid duels for autonomous bots</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">BA</div>
+    <div>
+      <h1>BotArena</h1>
+      <p>Sealed-bid delivery duels · 30 orders · played twice, seats swapped · seat A wins ties</p>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-screen="arena" class="tab active">Arena</button>
+    <button data-screen="replay" class="tab">Replay</button>
+    <button data-screen="league" class="tab">Leaderboard</button>
+    <button data-screen="compare" class="tab">Compare versions</button>
+    <button data-screen="developer" class="tab">Developer</button>
+  </nav>
+</header>
+
+<main>
+  <!-- 1 · Arena / live duel -->
+  <section id="screen-arena" class="screen active">
+    <div class="controls card">
+      <label>Bot A <select id="arena-bot-a"></select></label>
+      <label>Bot B <select id="arena-bot-b"></select></label>
+      <label>Seed <input id="arena-seed" type="text" value="42" size="8"></label>
+      <button id="arena-new" class="primary">New duel</button>
+      <span class="sep"></span>
+      <button id="arena-back" title="Step back">◀ Step</button>
+      <button id="arena-play" class="primary">▶ Play</button>
+      <button id="arena-step" title="Step forward">Step ▶</button>
+      <label>Speed
+        <select id="arena-speed">
+          <option value="900">slow</option>
+          <option value="450" selected>normal</option>
+          <option value="150">fast</option>
+        </select>
+      </label>
+      <span class="sep"></span>
+      <button id="arena-export">Export log JSON</button>
+    </div>
+    <div id="arena-stage"></div>
+  </section>
+
+  <!-- 2 · Replay -->
+  <section id="screen-replay" class="screen">
+    <div class="controls card">
+      <label>Bot A <select id="replay-bot-a"></select></label>
+      <label>Bot B <select id="replay-bot-b"></select></label>
+      <label>Seed <input id="replay-seed" type="text" value="42" size="8"></label>
+      <button id="replay-load" class="primary">Open replay</button>
+      <span class="sep"></span>
+      <button id="replay-back">◀</button>
+      <input id="replay-slider" type="range" min="0" max="60" value="0">
+      <button id="replay-forward">▶</button>
+      <span id="replay-position" class="muted"></span>
+    </div>
+    <div id="replay-stage"></div>
+  </section>
+
+  <!-- 3 · Leaderboard -->
+  <section id="screen-league" class="screen">
+    <div class="controls card">
+      <span>Round-robin: every pair, both seat orders, seeds 1–12.</span>
+      <button id="league-run" class="primary">Run round-robin</button>
+      <span id="league-meta" class="muted"></span>
+    </div>
+    <div id="league-stage"></div>
+  </section>
+
+  <!-- 4 · Version comparison -->
+  <section id="screen-compare" class="screen">
+    <div class="controls card">
+      <label>Version X <select id="compare-x"></select></label>
+      <label>Version Y <select id="compare-y"></select></label>
+      <label>Opponents
+        <select id="compare-opp-1"></select>
+        <select id="compare-opp-2"></select>
+        <select id="compare-opp-3"></select>
+      </label>
+      <label>Seeds <input id="compare-seeds" type="text" value="1-12" size="7"></label>
+      <button id="compare-run" class="primary">Compare</button>
+    </div>
+    <div id="compare-stage"></div>
+  </section>
+
+  <!-- 5 · Developer -->
+  <section id="screen-developer" class="screen">
+    <div id="developer-stage"></div>
+  </section>
+</main>
+
+<footer>
+  Deterministic engine: same seed + same bots = same duel log, byte for byte.
+  Rules: 30 orders (1–5 units, ceiling 8–28) · 24 capacity each · cost 3/unit ·
+  valid bid: cost &lt; bid ≤ ceiling · lowest valid bid wins · seat A wins ties ·
+  winner earns bid − cost · sequence played twice with seats swapped.
+</footer>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

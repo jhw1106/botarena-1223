@@ -4,7 +4,7 @@
 
 import { runDuel, START_CAPACITY } from './engine.js';
 import { BUILT_IN_BOTS, botById, botLabel, makeParametricBot } from './bots.js';
-import { runRoundRobin, compareVersions } from './league.js';
+import { runRoundRobin, compareVersions, runTournament } from './league.js';
 import { exportDuelLog, downloadDuelLog, importDuelLog } from './logio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,9 +30,9 @@ function refreshBotSelects() {
     const el = $(id);
     fillBotSelect(el, el.value || fallback);
   };
-  keep('arena-bot-a', 'taktik-v2');
-  keep('arena-bot-b', 'sniper');
-  keep('replay-bot-a', 'taktik-v2');
+  keep('arena-bot-a', 'taktik-v3');
+  keep('arena-bot-b', 'taktik-v2');
+  keep('replay-bot-a', 'taktik-v3');
   keep('replay-bot-b', 'sprint');
   keep('compare-x', 'taktik-v1');
   keep('compare-y', 'taktik-v2');
@@ -96,6 +96,34 @@ function stripHtml(log, pos) {
     ${row(30)}`;
 }
 
+/** Momentum chart: running score difference (bot A − bot B) over 60 orders. */
+function momentumHtml(log, pos) {
+  const steps = stepsOf(log);
+  const diffs = [0];
+  let d = 0;
+  for (const { round } of steps) {
+    if (round.winnerBot === log.bots.A) d += round.profit;
+    else if (round.winnerBot === log.bots.B) d -= round.profit;
+    diffs.push(d);
+  }
+  const max = Math.max(10, ...diffs.map(Math.abs));
+  const W = 720, H = 90, mid = H / 2;
+  const pt = (i) => `${(i / 60) * W},${mid - (diffs[i] / max) * (mid - 6)}`;
+  const shown = diffs.slice(0, pos + 1).map((_, i) => pt(i)).join(' ');
+  const ghost = diffs.map((_, i) => pt(i)).join(' ');
+  return `<div class="card momentum">
+    <div class="striplabel">Momentum — running score difference (${esc(log.names.A)} − ${esc(log.names.B)}), order by order</div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="momentum chart">
+      <line x1="0" y1="${mid}" x2="${W}" y2="${mid}" class="zero"/>
+      <line x1="${W / 2}" y1="0" x2="${W / 2}" y2="${H}" class="swap"/>
+      <polyline points="${ghost}" class="ghost"/>
+      <polyline points="${shown}" class="line"/>
+      <circle cx="${(pos / 60) * W}" cy="${mid - (diffs[pos] / max) * (mid - 6)}" r="4" class="dot"/>
+    </svg>
+    <div class="striplabel">▲ ${esc(log.names.A)} ahead · ▼ ${esc(log.names.B)} ahead · dashed line = seats swap · now ${diffs[pos] >= 0 ? '+' : ''}${diffs[pos]}</div>
+  </div>`;
+}
+
 /** Shared stage for arena + replay: seed/hash banner, versus panels, why. */
 export function renderStage(el, log, pos, { bigSeed = false } = {}) {
   const { totals, capacity, playing, steps } = snapshotAt(log, pos);
@@ -149,6 +177,7 @@ export function renderStage(el, log, pos, { bigSeed = false } = {}) {
       ${panel('B')}
     </div>
     <div class="card why">${round ? `<b>Why:</b> ${esc(round.why)}${round.winnerSeat ? ` — profit ${round.bids[round.winnerSeat]} − cost ${round.cost} = <b>+${round.profit}</b>.` : ''}` : 'Press Play or Step: both bots submit a hidden bid, then the bids are revealed.'}</div>
+    ${momentumHtml(log, pos)}
     ${stripHtml(log, pos)}`;
   void bigSeed;
 }
@@ -194,7 +223,26 @@ function renderReplay() {
   $('replay-position').textContent = `order ${pos} / 60 revealed`;
   renderStage($('replay-stage'), log, pos, { bigSeed: true });
 }
+let replayTimer = null;
+function stopReplay() {
+  if (replayTimer) clearInterval(replayTimer);
+  replayTimer = null;
+  const btn = $('replay-play');
+  if (btn) btn.textContent = '▶ Auto-play';
+}
+function replayPlay() {
+  if (replayTimer) return stopReplay();
+  if (!state.replay.log || state.replay.pos >= 60) { state.replay.pos = 0; }
+  $('replay-play').textContent = '⏸ Pause';
+  replayTimer = setInterval(() => {
+    state.replay.pos = Math.min(60, state.replay.pos + 1);
+    $('replay-slider').value = String(state.replay.pos);
+    renderReplay();
+    if (state.replay.pos >= 60) stopReplay();
+  }, Number($('replay-speed').value));
+}
 function replayOpenFromControls() {
+  stopReplay();
   const botA = findBot($('replay-bot-a').value);
   const botB = findBot($('replay-bot-b').value);
   replayLoad(runDuel(botA, botB, $('replay-seed').value.trim() || '42'));
@@ -217,8 +265,8 @@ function leagueRun() {
   $('league-stage').innerHTML = `
     <div class="card">
       <table>
-        <tr><th># Bot</th><th>Played</th><th>W</th><th>D</th><th>L</th><th>League pts</th><th>Avg score</th><th>Avg diff</th></tr>
-        ${rows.map((r, i) => `<tr class="${i === 0 ? 'champion' : ''}"><td>${i + 1}. ${esc(botLabel(r.bot))} <span class="muted">(${esc(r.bot.style)})</span></td><td>${r.played}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td><td><b>${r.points}</b></td><td>${r.avgScore.toFixed(1)}</td><td class="${r.avgDiff >= 0 ? 'pos' : 'neg'}">${r.avgDiff >= 0 ? '+' : ''}${r.avgDiff.toFixed(1)}</td></tr>`).join('')}
+        <tr><th># Bot</th><th>Played</th><th>W</th><th>D</th><th>L</th><th>League pts</th><th>Win %</th><th>Avg score</th><th>Avg diff</th><th>Profit / order won</th><th>Capacity used</th><th>Pass %</th></tr>
+        ${rows.map((r, i) => `<tr class="${i === 0 ? 'champion' : ''}"><td>${i === 1 ? '🥈 ' : i === 2 ? '🥉 ' : i === 0 ? '🏆 ' : ''}${i + 1}. ${esc(botLabel(r.bot))} <span class="muted">(${esc(r.bot.style)})</span></td><td>${r.played}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td><td><b>${r.points}</b></td><td>${(r.winRate * 100).toFixed(0)}%</td><td>${r.avgScore.toFixed(1)}</td><td class="${r.avgDiff >= 0 ? 'pos' : 'neg'}">${r.avgDiff >= 0 ? '+' : ''}${r.avgDiff.toFixed(1)}</td><td>${r.profitPerOrderWon.toFixed(2)}</td><td>${(r.capacityUse * 100).toFixed(0)}%</td><td>${(r.passRate * 100).toFixed(0)}%</td></tr>`).join('')}
       </table>
     </div>
     <div class="card" style="margin-top:14px">
@@ -226,6 +274,46 @@ function leagueRun() {
       <table><tr><th></th>${head}</tr>${matrixRows}</table>
       <p class="muted">Bot interface: <code>create(rng) =&gt; (state) =&gt; bid | null</code> — see the Developer tab to field your own bot and export/import duel logs as JSON.</p>
     </div>`;
+}
+
+// ---------- Tournament ----------
+function cupRun() {
+  const seeds = Array.from({ length: 12 }, (_, i) => i + 1);
+  const { rows } = runRoundRobin(allBots(), seeds);
+  const entrants = rows.slice(0, 8).map((r) => r.bot);
+  const baseSeed = $('cup-seed').value.trim() || 'cup';
+  const cup = runTournament(entrants, { baseSeed, matchSeeds: 5 });
+  const roundName = (n, total) => n === total ? 'Final' : n === total - 1 ? 'Semifinals' : n === total - 2 ? 'Quarterfinals' : `Round ${n}`;
+  $('cup-meta').textContent = `seed “${baseSeed}” · same seed, same bracket, byte for byte`;
+  $('cup-stage').innerHTML = `
+    <div class="seedline"><span class="big">🏆 Champion: <b>${esc(botLabel(cup.champion.bot))}</b></span>
+    <span class="muted">seeded #${cup.champion.seed} by league position · every match best-of-5 deterministic duels — click a match seed to replay duel 1</span></div>
+    <div class="bracket">
+    ${cup.rounds.map((rd) => `
+      <div class="bracket-round">
+        <h3>${roundName(rd.round, cup.rounds.length)}</h3>
+        ${rd.matches.map((m) => `
+          <div class="card match">
+            ${[m.a, m.b].map((side) => side ? `
+              <div class="match-side${m.winner === side ? ' won' : ''}">
+                <span>#${side.seed} ${esc(botLabel(side.bot))}</span>
+                <b>${side === m.a ? m.aWins : m.bWins}</b>
+              </div>` : '<div class="match-side muted"><span>bye</span></div>').join('')}
+            ${m.b ? `<div class="match-meta">total score ${m.aScore} – ${m.bScore} ·
+              <button class="linklike" data-replay-a="${esc(m.a.bot.id)}" data-replay-b="${esc(m.b.bot.id)}" data-replay-seed="${esc(m.duels[0].seed)}">replay seed ${esc(m.duels[0].seed)}</button>
+              · hash ${esc(m.duels[0].hash)}</div>` : ''}
+          </div>`).join('')}
+      </div>`).join('')}
+    </div>`;
+  $('cup-stage').querySelectorAll('[data-replay-seed]').forEach((btn) => {
+    btn.onclick = () => {
+      $('replay-bot-a').value = btn.dataset.replayA;
+      $('replay-bot-b').value = btn.dataset.replayB;
+      $('replay-seed').value = btn.dataset.replaySeed;
+      replayOpenFromControls();
+      showScreen('replay');
+    };
+  });
 }
 
 // ---------- Compare ----------
@@ -400,11 +488,14 @@ export function initUi() {
     renderReplay();
   };
   $('league-run').onclick = leagueRun;
+  $('cup-run').onclick = cupRun;
+  $('replay-play').onclick = replayPlay;
   $('compare-run').onclick = compareRun;
 
   arenaNewDuel();
   replayOpenFromControls();
   leagueRun();
+  cupRun();
   compareRun();
   developerRender();
 }
@@ -422,6 +513,8 @@ export function applyShot(shot) {
     renderReplay();
   } else if (shot === 'league') {
     showScreen('league');
+  } else if (shot === 'tournament') {
+    showScreen('tournament');
   } else if (shot === 'compare') {
     showScreen('compare');
   }

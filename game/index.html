@@ -19,6 +19,7 @@
     <button data-screen="arena" class="tab active">Arena</button>
     <button data-screen="replay" class="tab">Replay</button>
     <button data-screen="league" class="tab">Leaderboard</button>
+    <button data-screen="tournament" class="tab">🏆 Tournament</button>
     <button data-screen="compare" class="tab">Compare versions</button>
     <button data-screen="developer" class="tab">Developer</button>
   </nav>
@@ -58,8 +59,16 @@
       <button id="replay-load" class="primary">Open replay</button>
       <span class="sep"></span>
       <button id="replay-back">◀</button>
+      <button id="replay-play" class="primary">▶ Auto-play</button>
       <input id="replay-slider" type="range" min="0" max="60" value="0">
       <button id="replay-forward">▶</button>
+      <label>Speed
+        <select id="replay-speed">
+          <option value="900">slow</option>
+          <option value="400" selected>normal</option>
+          <option value="120">fast</option>
+        </select>
+      </label>
       <span id="replay-position" class="muted"></span>
     </div>
     <div id="replay-stage"></div>
@@ -73,6 +82,17 @@
       <span id="league-meta" class="muted"></span>
     </div>
     <div id="league-stage"></div>
+  </section>
+
+  <!-- 3b · Tournament bracket -->
+  <section id="screen-tournament" class="screen">
+    <div class="controls card">
+      <span>Single-elimination cup: top 8 bots by league position, each match a best-of-5 duels on deterministic seeds.</span>
+      <label>Cup seed <input id="cup-seed" type="text" value="cup" size="8"></label>
+      <button id="cup-run" class="primary">Run tournament</button>
+      <span id="cup-meta" class="muted"></span>
+    </div>
+    <div id="cup-stage"></div>
   </section>
 
   <!-- 4 · Version comparison -->

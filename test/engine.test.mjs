@@ -8,8 +8,8 @@ import {
   generateOrders, judgeBid, runDuel, verifyDuelLog,
   ORDERS_PER_DUEL, START_CAPACITY, COST_PER_UNIT,
 } from '../game/src/engine.js';
-import { BUILT_IN_BOTS, botById, taktikV1Bot, taktikV2Bot, sprintBot } from '../game/src/bots.js';
-import { runRoundRobin, compareVersions } from '../game/src/league.js';
+import { BUILT_IN_BOTS, botById, taktikV1Bot, taktikV2Bot, taktikV3Bot, sprintBot } from '../game/src/bots.js';
+import { runRoundRobin, compareVersions, runTournament } from '../game/src/league.js';
 import { exportDuelLog, importDuelLog } from '../game/src/logio.js';
 
 test('order sequence: exactly 30 orders, size 1-5, ceiling 8-28', () => {
@@ -116,9 +116,14 @@ test('unwinnable orders (cost >= ceiling) go to nobody', () => {
 test('round-robin: all pairs, both seat orders, points add up', () => {
   const seeds = [1, 2, 3];
   const { rows, duels } = runRoundRobin(BUILT_IN_BOTS, seeds);
-  assert.equal(duels, 6 * 5 * seeds.length);
+  const n = BUILT_IN_BOTS.length;
+  assert.equal(duels, n * (n - 1) * seeds.length);
   for (const r of rows) {
-    assert.equal(r.played, 5 * 2 * seeds.length);
+    assert.equal(r.played, (n - 1) * 2 * seeds.length);
+    assert.ok(r.winRate >= 0 && r.winRate <= 1);
+    assert.ok(r.capacityUse >= 0 && r.capacityUse <= 1);
+    assert.ok(r.passRate >= 0 && r.passRate <= 1);
+    assert.ok(r.profitPerOrderWon >= 0);
     assert.equal(r.wins + r.draws + r.losses, r.played);
     assert.equal(r.points, r.wins * 3 + r.draws);
   }
@@ -147,8 +152,37 @@ test('duel log export/import round-trip verifies; tampering is caught', () => {
   assert.throws(() => importDuelLog('{"format":"other"}'));
 });
 
+test('tournament: deterministic bracket, one champion, best-of-5 matches', () => {
+  const seeds = Array.from({ length: 12 }, (_, i) => i + 1);
+  const { rows } = runRoundRobin(BUILT_IN_BOTS, seeds);
+  const entrants = rows.slice(0, 8).map((r) => r.bot);
+  const cupA = runTournament(entrants, { baseSeed: 'cup' });
+  const cupB = runTournament(entrants, { baseSeed: 'cup' });
+  assert.equal(JSON.stringify(cupA.rounds.map((r) => r.matches.map((m) => [m.winner.bot.id, m.aScore, m.bScore]))),
+    JSON.stringify(cupB.rounds.map((r) => r.matches.map((m) => [m.winner.bot.id, m.aScore, m.bScore]))));
+  assert.equal(cupA.rounds.length, 3); // QF, SF, F
+  assert.equal(cupA.rounds[0].matches.length, 4);
+  assert.ok(cupA.champion.bot.id);
+  for (const rd of cupA.rounds) {
+    for (const m of rd.matches) {
+      assert.equal(m.duels.length, 5);
+      assert.ok(m.winner === m.a || m.winner === m.b);
+    }
+  }
+  const other = runTournament(entrants, { baseSeed: 'other-cup' });
+  assert.notEqual(other.rounds[0].matches[0].duels[0].hash, cupA.rounds[0].matches[0].duels[0].hash);
+});
+
+test('taktik 3.0 outscores 1.0 and tops the league table', () => {
+  const seeds = Array.from({ length: 12 }, (_, i) => i + 1);
+  const opponents = BUILT_IN_BOTS.filter((b) => ['sprint', 'sniper', 'zufall-fix'].includes(b.id));
+  assert.ok(compareVersions(taktikV1Bot, taktikV3Bot, opponents, seeds).totalDiff > 0);
+  const { rows } = runRoundRobin(BUILT_IN_BOTS, seeds);
+  assert.equal(rows[0].bot.id, 'taktik-v3');
+});
+
 test('at least four built-in bots, all deterministic', () => {
-  assert.ok(BUILT_IN_BOTS.length >= 4);
+  assert.ok(BUILT_IN_BOTS.length >= 10);
   for (const bot of BUILT_IN_BOTS) {
     const a = runDuel(bot, sprintBot, 99);
     const b = runDuel(bot, sprintBot, 99);

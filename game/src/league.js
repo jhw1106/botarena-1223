@@ -14,7 +14,8 @@ export function runRoundRobin(bots, seeds) {
   const table = new Map(
     bots.map((b) => [
       b.id,
-      { bot: b, played: 0, wins: 0, draws: 0, losses: 0, points: 0, scoreFor: 0, scoreAgainst: 0 },
+      { bot: b, played: 0, wins: 0, draws: 0, losses: 0, points: 0, scoreFor: 0, scoreAgainst: 0,
+        ordersWon: 0, ordersSeen: 0, passes: 0, capacityUsed: 0, playings: 0 },
     ]),
   );
   const matrix = new Map(); // "aId|bId" -> { wins, draws, losses } from a's view
@@ -34,6 +35,21 @@ export function runRoundRobin(bots, seeds) {
         rowA.scoreAgainst += log.totals.B;
         rowB.scoreFor += log.totals.B;
         rowB.scoreAgainst += log.totals.A;
+        // Per-order stats for the stats panel (same logs, no extra duels).
+        for (const playing of log.playings) {
+          const seatRow = { A: table.get(playing.seatA), B: table.get(playing.seatB) };
+          seatRow.A.playings += 1;
+          seatRow.B.playings += 1;
+          seatRow.A.capacityUsed += 24 - playing.capacityLeftA;
+          seatRow.B.capacityUsed += 24 - playing.capacityLeftB;
+          for (const r of playing.rounds) {
+            for (const seat of ['A', 'B']) {
+              seatRow[seat].ordersSeen += 1;
+              if (!r.bids[seat]) seatRow[seat].passes += 1;
+            }
+            if (r.winnerBot) table.get(r.winnerBot).ordersWon += 1;
+          }
+        }
         const key = `${bots[i].id}|${bots[j].id}`;
         if (!matrix.has(key)) matrix.set(key, { wins: 0, draws: 0, losses: 0 });
         const cell = matrix.get(key);
@@ -54,6 +70,10 @@ export function runRoundRobin(bots, seeds) {
     ...r,
     avgScore: r.played ? r.scoreFor / r.played : 0,
     avgDiff: r.played ? (r.scoreFor - r.scoreAgainst) / r.played : 0,
+    winRate: r.played ? r.wins / r.played : 0,
+    profitPerOrderWon: r.ordersWon ? r.scoreFor / r.ordersWon : 0,
+    capacityUse: r.playings ? r.capacityUsed / (r.playings * 24) : 0,
+    passRate: r.ordersSeen ? r.passes / r.ordersSeen : 0,
   }));
   rows.sort((x, y) => y.points - x.points || y.avgDiff - x.avgDiff || x.bot.name.localeCompare(y.bot.name));
   return { rows, matrix, duels, seeds: [...seeds] };
@@ -119,4 +139,50 @@ export function compareVersions(botX, botY, opponents, seeds) {
   }
 
   return { botX, botY, opponents, seeds: [...seeds], perOpponent, changedOrders, totalDiff };
+}
+
+/**
+ * Single-elimination tournament. `entrants` are seeded in the order given
+ * (the UI seeds by league position); each match is a best-of over
+ * `matchSeeds` deterministic duels — most duel wins advances, total score
+ * breaks a tie, then the higher seed. Every match seed is derived from
+ * `baseSeed`, so the whole bracket replays byte-for-byte.
+ */
+export function runTournament(entrants, { baseSeed = 'cup', matchSeeds = 5 } = {}) {
+  const rounds = [];
+  let alive = entrants.map((bot, i) => ({ bot, seed: i + 1 }));
+  let roundNo = 0;
+  while (alive.length > 1) {
+    roundNo += 1;
+    const matches = [];
+    const next = [];
+    for (let i = 0; i < alive.length; i += 2) {
+      const a = alive[i];
+      const b = alive[i + 1];
+      if (!b) { // odd entrant count: top remaining seed gets a bye
+        matches.push({ a, b: null, winner: a, duels: [], note: 'bye' });
+        next.push(a);
+        continue;
+      }
+      const duels = [];
+      let aWins = 0, bWins = 0, aScore = 0, bScore = 0;
+      for (let k = 0; k < matchSeeds; k++) {
+        const seed = `${baseSeed}-r${roundNo}m${i / 2 + 1}-${k + 1}`;
+        const log = runDuel(a.bot, b.bot, seed);
+        duels.push({ seed, hash: log.hash, totals: log.totals, winner: log.winner });
+        aScore += log.totals.A;
+        bScore += log.totals.B;
+        if (log.winner === 'A') aWins += 1;
+        else if (log.winner === 'B') bWins += 1;
+      }
+      const winner = aWins !== bWins ? (aWins > bWins ? a : b)
+        : aScore !== bScore ? (aScore > bScore ? a : b)
+        : (a.seed < b.seed ? a : b);
+      matches.push({ a, b, winner, duels, aWins, bWins, aScore, bScore });
+      next.push(winner);
+    }
+    rounds.push({ round: roundNo, matches });
+    alive = next;
+  }
+  return { rounds, champion: alive[0] ?? null, baseSeed, matchSeeds };
 }

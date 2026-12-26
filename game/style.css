@@ -125,6 +125,25 @@ textarea { width: 100%; min-height: 110px; font-family: ui-monospace, Consolas, 
 .botcard p { margin: 0; color: var(--muted); font-size: 13px; }
 .scrollbox { max-height: 300px; overflow-y: auto; }
 footer { color: var(--muted); font-size: 12.5px; padding: 4px 22px 20px; max-width: 1280px; margin: 0 auto; }
+.momentum { margin-top: 14px; padding: 10px 16px; }
+.momentum svg { width: 100%; height: 90px; display: block; }
+.momentum .zero { stroke: var(--line); stroke-width: 1; }
+.momentum .swap { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; opacity: .6; }
+.momentum .ghost { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .35; }
+.momentum .line { fill: none; stroke: var(--teal); stroke-width: 2.5; stroke-linejoin: round; transition: all .25s; }
+.momentum .dot { fill: var(--amber); stroke: #14100a; stroke-width: 1.5; transition: all .25s; }
+.bracket { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; align-items: start; }
+.bracket-round h3 { margin: 0 0 10px; color: var(--amber); letter-spacing: 1px; text-transform: uppercase; font-size: 14px; }
+.match { margin-bottom: 12px; padding: 12px 14px; }
+.match-side { display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 8px; color: var(--muted); }
+.match-side.won { background: rgba(255,179,64,.13); color: var(--text); font-weight: 700; }
+.match-meta { color: var(--muted); font-size: 12px; margin-top: 8px; }
+button.linklike { background: none; border: none; padding: 0; color: var(--teal); font-size: 12px; text-decoration: underline; cursor: pointer; }
+@keyframes winpulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.bidchip.win { animation: winpulse .45s ease; }
+.botpanel.winner { animation: winpulse .45s ease; }
+.botpanel .score { transition: all .25s; }
+.strip .cell { transition: background .25s; }
 @media (max-width: 900px) {
   .versus { grid-template-columns: 1fr; }
   .grid2 { grid-template-columns: 1fr; }
